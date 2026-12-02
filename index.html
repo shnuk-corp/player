@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shnuk Player</title>
+    <style>
+        @font-face {
+            font-family: 'TT Paplane';
+            src: url('TT_Paplane_Trial_Regular.ttf') format('truetype');
+            font-weight: normal;
+            font-style: normal;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        body {
+            background-color: #0a0a0a;
+            font-family: 'TT Paplane', 'Courier New', monospace;
+            color: #e0e0e0;
+        }
+
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            filter: blur(80px) saturate(1.8) brightness(0.35);
+            transform: scale(1.2);
+            opacity: 0;
+            transition: opacity 1.2s ease;
+        }
+
+        #bg-canvas.visible {
+            opacity: 0.9;
+        }
+
+        #bg-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(ellipse at center, transparent 0%, rgba(0,0,0,0.6) 100%);
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        #error-screen {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 40px 50px;
+            backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px);
+            background: rgba(20, 20, 20, 0.75);
+            text-align: center;
+            max-width: 500px;
+            z-index: 100;
+            animation: errorAppear 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        @keyframes errorAppear {
+            from {
+                opacity: 0;
+                transform: translate(-50%, -48%) scale(0.95);
+                filter: blur(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1);
+                filter: blur(0);
+            }
+        }
+
+        #error-screen .error-header {
+            background: #d32f2f;
+            color: #ffffff;
+            padding: 10px 20px;
+            font-size: 15px;
+            font-weight: bold;
+            margin: -40px -50px 25px -50px;
+            letter-spacing: 2px;
+        }
+
+        #error-screen .error-icon {
+            width: 48px;
+            height: 48px;
+            margin: 0 auto 15px;
+            fill: #d32f2f;
+            animation: errorPulse 2s ease-in-out infinite;
+        }
+
+        @keyframes errorPulse {
+            0%, 100% { transform: scale(1); opacity: 0.9; }
+            50% { transform: scale(1.08); opacity: 1; }
+        }
+
+        #error-screen .error-text {
+            font-size: 13px;
+            color: #cccccc;
+            line-height: 1.7;
+        }
+
+        #error-screen .error-text .hint {
+            color: #777777;
+            font-size: 11px;
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid rgba(255,255,255,0.08);
+            line-height: 1.6;
+        }
+
+        #error-screen .current-url {
+            font-size: 10px;
+            color: #555;
+            margin-top: 12px;
+            word-break: break-all;
+            font-family: 'Courier New', monospace;
+            max-height: 60px;
+            overflow-y: auto;
+        }
+
+        #loading-screen {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 40px 60px;
+            backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px);
+            background: rgba(20, 20, 20, 0.75);
+            text-align: center;
+            z-index: 100;
+            animation: fadeInUp 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        #loading-screen .loading-header {
+            background: #d32f2f;
+            color: #ffffff;
+            padding: 10px 20px;
+            font-size: 13px;
+            font-weight: bold;
+            margin: -40px -60px 20px -60px;
+            letter-spacing: 2px;
+        }
+
+        .spinner {
+            width: 36px;
+            height: 36px;
+            border: 3px solid rgba(255,255,255,0.08);
+            border-top: 3px solid #d32f2f;
+            animation: spin 0.9s linear infinite;
+            margin: 18px auto;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        #loading-screen .loading-text {
+            font-size: 11px;
+            color: #888;
+            letter-spacing: 1px;
+        }
+
+        #loading-screen .loading-file {
+            font-size: 10px;
+            color: #555;
+            margin-top: 8px;
+            word-break: break-all;
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translate(-50%, -45%);
+                filter: blur(8px);
+            }
+            to {
+                opacity: 1;
+                transform: translate(-50%, -50%);
+                filter: blur(0);
+            }
+        }
+
+        #player-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            display: none;
+            flex-direction: column;
+            z-index: 10;
+            opacity: 0;
+            animation: playerAppear 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+
+        @keyframes playerAppear {
+            from {
+                opacity: 0;
+                filter: blur(20px);
+            }
+            to {
+                opacity: 1;
+                filter: blur(0);
+            }
+        }
+
+        #video-wrapper {
+            flex: 1;
+            position: relative;
+            background: #000000;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+            -webkit-touch-callout: none;
+        }
+
+        #audio-wrapper {
+            display: none;
+            flex: 1;
+            position: relative;
+            padding: 60px 40px;
+            text-align: center;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+
+        #audio-visualizer {
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            gap: 3px;
+            height: 160px;
+            margin-bottom: 40px;
+            width: 100%;
+            max-width: 600px;
+        }
+
+        .viz-bar {
+            flex: 1;
+            max-width: 8px;
+            background: linear-gradient(to top, #d32f2f, #ff6b6b);
+            min-height: 4px;
+            transition: height 0.08s ease;
+            box-shadow: 0 0 10px rgba(211, 47, 47, 0.4);
+        }
+
+        #audio-title {
+            color: #ffffff;
+            font-size: 22px;
+            margin-bottom: 10px;
+            letter-spacing: 1px;
+        }
+
+        #audio-status {
+            color: rgba(255,255,255,0.5);
+            font-size: 12px;
+            letter-spacing: 1px;
+        }
+
+        #image-wrapper {
+            display: none;
+            flex: 1;
+            position: relative;
+            background: #000000;
+            overflow: hidden;
+        }
+
+        #image-wrapper img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        #controls {
+            background: rgba(30, 30, 30, 0.92);
+            backdrop-filter: blur(24px) saturate(1.4);
+            -webkit-backdrop-filter: blur(24px) saturate(1.4);
+            padding: 14px 22px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 20;
+            transform: translateY(100%);
+            transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease;
+            border-top: 1px solid rgba(255,255,255,0.06);
+        }
+
+        #player-container.visible #controls {
+            transform: translateY(0);
+        }
+
+        #progress-container {
+            width: 100%;
+            height: 6px;
+            background: rgba(255,255,255,0.1);
+            cursor: pointer;
+            position: relative;
+            transition: height 0.2s ease;
+        }
+
+        #progress-container:hover {
+            height: 8px;
+        }
+
+        #progress-bar {
+            height: 100%;
+            background: #d32f2f;
+            width: 0%;
+            position: relative;
+            z-index: 1;
+            box-shadow: 0 0 8px rgba(211, 47, 47, 0.5);
+        }
+
+        #progress-bar::after {
+            content: '';
+            position: absolute;
+            right: -5px;
+            top: 50%;
+            transform: translateY(-50%) scale(0);
+            width: 12px;
+            height: 12px;
+            background: #d32f2f;
+            transition: transform 0.2s ease;
+        }
+
+        #progress-container:hover #progress-bar::after {
+            transform: translateY(-50%) scale(1);
+        }
+
+        #buffer-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            background: rgba(255,255,255,0.15);
+            width: 0%;
+            z-index: 0;
+        }
+
+        #controls-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .ctrl-btn {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            padding: 8px;
+            font-family: 'TT Paplane', 'Courier New', monospace;
+            font-size: 12px;
+            color: #e0e0e0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 38px;
+            height: 38px;
+            transition: background 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s ease;
+            outline: none;
+        }
+
+        .ctrl-btn:hover {
+            background: rgba(255,255,255,0.1);
+            transform: scale(1.08);
+        }
+
+        .ctrl-btn:active {
+            background: rgba(255,255,255,0.18);
+            transform: scale(0.95);
+        }
+
+        .ctrl-btn svg {
+            width: 18px;
+            height: 18px;
+            fill: #e0e0e0;
+        }
+
+        #time-display {
+            font-size: 11px;
+            color: #b0b0b0;
+            min-width: 100px;
+            letter-spacing: 0.5px;
+        }
+
+        .spacer {
+            flex: 1;
+        }
+
+        #big-play-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 15;
+            cursor: pointer;
+            background: rgba(0,0,0,0.25);
+            opacity: 1;
+            transition: opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        #big-play-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #big-play-overlay .play-icon {
+            width: 80px;
+            height: 80px;
+            background: rgba(40, 40, 40, 0.55);
+            backdrop-filter: blur(20px) saturate(1.4);
+            -webkit-backdrop-filter: blur(20px) saturate(1.4);
+            border: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), background 0.3s ease;
+            animation: playPulse 2.5s ease-in-out infinite;
+        }
+
+        @keyframes playPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        #big-play-overlay .play-icon:hover {
+            transform: scale(1.1);
+            background: rgba(211, 47, 47, 0.75);
+        }
+
+        #big-play-overlay .play-icon:hover svg {
+            fill: #ffffff;
+        }
+
+        #big-play-overlay .play-icon svg {
+            width: 32px;
+            height: 32px;
+            fill: #ffffff;
+            margin-left: 4px;
+            transition: fill 0.3s ease;
+        }
+
+        /* Оверлей для стрелок перемотки */
+        #seek-indicator {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.8);
+            width: 120px;
+            height: 120px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: rgba(40, 40, 40, 0.7);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border-radius: 50%;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 25;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+
+        #seek-indicator.show {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        #seek-indicator svg {
+            width: 60px;
+            height: 60px;
+            fill: #ffffff;
+        }
+
+        video::-webkit-media-controls {
+            display: none !important;
+        }
+        video::-webkit-media-controls-enclosure {
+            display: none !important;
+        }
+        video::-webkit-media-controls-panel {
+            display: none !important;
+        }
+        video::-webkit-media-controls-play-button {
+            display: none !important;
+        }
+        video::-webkit-media-controls-start-playback-button {
+            display: none !important;
+        }
+        video::-webkit-media-controls-download-button {
+            display: none !important;
+        }
+
+        #controls.auto-hide {
+            transform: translateY(100%) !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+
+        @media (max-width: 640px) {
+            #controls {
+                padding: 10px 14px 14px;
+            }
+
+            #controls-row {
+                gap: 4px;
+            }
+
+            .ctrl-btn {
+                width: 34px;
+                height: 34px;
+                padding: 6px;
+            }
+
+            .ctrl-btn svg {
+                width: 16px;
+                height: 16px;
+            }
+
+            #time-display {
+                font-size: 10px;
+                min-width: 85px;
+            }
+
+            #audio-wrapper {
+                padding: 40px 20px;
+            }
+
+            #audio-visualizer {
+                height: 120px;
+            }
+
+            #seek-indicator {
+                width: 90px;
+                height: 90px;
+            }
+
+            #seek-indicator svg {
+                width: 45px;
+                height: 45px;
+            }
+        }
+    </style>
+</head>
+<body oncontextmenu="return false;" ondragstart="return false;" onselectstart="return false;">
+
+    <canvas id="bg-canvas"></canvas>
+    <div id="bg-overlay"></div>
+
+    <div id="error-screen">
+        <div class="error-header">Ошибка</div>
+        <svg class="error-icon" viewBox="0 0 24 24">
+            <path d="M1,21h22L12,2L1,21z M13,18h-2v-2h2V18z M13,14h-2v-4h2V14z"/>
+        </svg>
+        <div class="error-text">
+            <div id="error-message">Медиа файл не указан.</div>
+            <div class="hint">
+                Добавьте имя файла к адресу:<br>
+                <span style="color:#ff6b6b; font-size: 11px;">index.html#video.mp4</span><br><br>
+                <span style="font-size: 10px; color: #555;">mp4 · webm · mp3 · wav · jpg · png · gif</span>
+                <div id="debug-info" class="current-url"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="loading-screen">
+        <div class="loading-header">Shnuk Player</div>
+        <div class="spinner"></div>
+        <div class="loading-text">Загрузка</div>
+        <div class="loading-file" id="loading-file-name"></div>
+    </div>
+
+    <div id="player-container">
+        <div id="video-wrapper" style="display:none;">
+            <video id="video" preload="metadata"
+                   controlsList="nodownload noremoteplayback nofullscreen"
+                   disablePictureInPicture
+                   oncontextmenu="return false;"
+                   ondragstart="return false;"
+                   onselectstart="return false;"
+                   playsinline>
+            </video>
+            <div id="big-play-overlay">
+                <div class="play-icon">
+                    <svg viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21"/></svg>
+                </div>
+            </div>
+            <div id="seek-indicator">
+                <svg id="seek-icon" viewBox="0 0 24 24"></svg>
+            </div>
+        </div>
+
+        <div id="audio-wrapper">
+            <audio id="audio" preload="metadata"></audio>
+            <div id="audio-visualizer"></div>
+            <div id="audio-title"></div>
+            <div id="audio-status">Готов к воспроизведению</div>
+        </div>
+
+        <div id="image-wrapper">
+            <img id="image" oncontextmenu="return false;" ondragstart="return false;">
+        </div>
+
+        <div id="controls">
+            <div id="progress-container">
+                <div id="buffer-bar"></div>
+                <div id="progress-bar"></div>
+            </div>
+            <div id="controls-row">
+                <span id="time-display">00:00 / 00:00</span>
+                <div class="spacer"></div>
+                <button class="ctrl-btn" id="mute-btn" title="Mute">
+                    <svg id="vol-icon" viewBox="0 0 24 24"><path d="M3,9v6h4l5,5V4L7,9H3z M16.5,12c0-1.77-1.02-3.29-2.5-4.03v8.05C15.48,15.29,16.5,13.77,16.5,12z M14,3.23v2.06c2.89,0.86,5,3.54,5,6.71s-2.11,5.85-5,6.71v2.06c4.01-0.91,7-4.49,7-8.77S18.01,4.14,14,3.23z"/></svg>
+                    <svg id="mute-icon" viewBox="0 0 24 24" style="display:none;"><path d="M16.5,12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45,2.45C16.48,12.42,16.5,12.21,16.5,12z M19,12c0,0.94-0.2,1.82-0.54,2.64l1.51,1.51C20.63,14.91,21,13.5,21,12c0-4.28-2.99-7.86-7-8.77v2.06c2.89,0.86,5,3.54,5,6.71z M4.27,3L3,4.27L7.73,9H3v6h4l5,5v-6.73l4.25,4.25c-0.67,0.52-1.42,0.93-2.25,1.18v2.06c1.38-0.31,2.63-0.95,3.69-1.81L19.73,21L21,19.73l-9-9L4.27,3z M12,4L9.91,6.09L12,8.18V4z"/></svg>
+                </button>
+                <button class="ctrl-btn" id="fullscreen-btn" title="Fullscreen">
+                    <svg id="fs-enter-icon" viewBox="0 0 24 24"><path d="M7,14H5v5h5v-2H7V14z M5,10h2V7h3V5H5V10z M17,17h-3v2h5v-5h-2V17z M14,5v2h3v3h2V5H14z"/></svg>
+                    <svg id="fs-exit-icon" viewBox="0 0 24 24" style="display:none;"><path d="M5,16h3v3h2v-5H5V16z M8,8H5v2h5V5H8V8z M14,19h2v-3h3v-2h-5V19z M16,8V8h2V3h-5v2h3V8z"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            var isFileProtocol = window.location.protocol === 'file:';
+
+            document.addEventListener('contextmenu', function(e) { e.preventDefault(); return false; });
+            document.addEventListener('dragstart', function(e) { e.preventDefault(); return false; });
+            document.addEventListener('selectstart', function(e) { e.preventDefault(); return false; });
+            document.addEventListener('drop', function(e) { e.preventDefault(); return false; });
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'F12' || e.keyCode === 123) { e.preventDefault(); return false; }
+                if (e.ctrlKey && e.shiftKey && ['I','J','C','i','j','c'].includes(e.key)) { e.preventDefault(); return false; }
+                if (e.ctrlKey && (e.key === 'u' || e.key === 's' || e.key === 'p' || e.key === 'S')) { e.preventDefault(); return false; }
+                if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); return false; }
+            });
+            document.addEventListener('click', function(e) { if (e.ctrlKey) e.preventDefault(); });
+
+            function getFileNameFromURL() {
+                var hash = window.location.hash;
+                if (hash && hash.length > 1) {
+                    var fn = hash.substring(1);
+                    if (fn.startsWith('/')) fn = fn.substring(1);
+                    try {
+                        return decodeURIComponent(fn);
+                    } catch(e) {
+                        return fn;
+                    }
+                }
+                var params = new URLSearchParams(window.location.search);
+                var fp = params.get('file');
+                if (fp) {
+                    try {
+                        return decodeURIComponent(fp);
+                    } catch(e) {
+                        return fp;
+                    }
+                }
+                var pathName = window.location.pathname;
+                if (isFileProtocol) {
+                    var lastSlash = pathName.lastIndexOf('/');
+                    var lastPart = pathName.substring(lastSlash + 1);
+                    if (lastPart && lastPart !== 'index.html' && lastPart !== '' && lastPart.includes('.') && !lastPart.endsWith('.html') && !lastPart.endsWith('.htm')) {
+                        try {
+                            return decodeURIComponent(lastPart);
+                        } catch(e) {
+                            return lastPart;
+                        }
+                    }
+                } else {
+                    var parts = window.location.pathname.split('/').filter(Boolean);
+                    if (parts.length > 0) {
+                        var last = parts[parts.length - 1];
+                        if (last !== 'index.html' && last !== '' && last.includes('.') && !last.endsWith('.html')) {
+                            try {
+                                return decodeURIComponent(last);
+                            } catch(e) {
+                                return last;
+                            }
+                        }
+                    }
+                }
+                return null;
+            }
+
+            function getMediaType(fn) {
+                var ext = fn.split('.').pop().toLowerCase();
+                if (['mp4','webm','ogg','ogv','mov','avi','mkv','m4v'].includes(ext)) return 'video';
+                if (['mp3','wav','flac','aac','ogg','oga','m4a','wma'].includes(ext)) return 'audio';
+                if (['jpg','jpeg','png','gif','webp','svg','bmp','ico'].includes(ext)) return 'image';
+                return 'unknown';
+            }
+
+            var video = document.getElementById('video');
+            var audio = document.getElementById('audio');
+            var image = document.getElementById('image');
+            var playerContainer = document.getElementById('player-container');
+            var errorScreen = document.getElementById('error-screen');
+            var loadingScreen = document.getElementById('loading-screen');
+            var errorMessage = document.getElementById('error-message');
+            var videoWrapper = document.getElementById('video-wrapper');
+            var audioWrapper = document.getElementById('audio-wrapper');
+            var imageWrapper = document.getElementById('image-wrapper');
+            var bgCanvas = document.getElementById('bg-canvas');
+            var bgCtx = bgCanvas.getContext('2d');
+            var debugInfo = document.getElementById('debug-info');
+            var loadingFileName = document.getElementById('loading-file-name');
+
+            var fileName = getFileNameFromURL();
+            var mediaType = null;
+            var currentMedia = null;
+            var bgUpdateInterval = null;
+
+            function resizeBgCanvas() {
+                bgCanvas.width = window.innerWidth;
+                bgCanvas.height = window.innerHeight;
+            }
+            resizeBgCanvas();
+            window.addEventListener('resize', resizeBgCanvas);
+
+            function updateBgCanvas() {
+                if (!currentMedia || mediaType === 'image') return;
+                try {
+                    if (currentMedia.readyState >= 2) {
+                        bgCtx.globalAlpha = 1;
+                        bgCtx.drawImage(currentMedia, 0, 0, bgCanvas.width, bgCanvas.height);
+                    }
+                } catch(e) {}
+            }
+
+            function startBgAnimation() {
+                if (bgUpdateInterval) clearInterval(bgUpdateInterval);
+                bgUpdateInterval = setInterval(updateBgCanvas, 100);
+            }
+
+            function drawImageBg() {
+                try {
+                    bgCtx.drawImage(image, 0, 0, bgCanvas.width, bgCanvas.height);
+                    bgCanvas.classList.add('visible');
+                } catch(e) {}
+            }
+
+            function showError(msg) {
+                loadingScreen.style.display = 'none';
+                playerContainer.style.display = 'none';
+                errorScreen.style.display = 'block';
+                errorMessage.textContent = msg;
+                debugInfo.innerHTML = '<br>URL: ' + window.location.href + '<br>Пытались загрузить: ' + (fileName || '—');
+            }
+
+            if (!fileName) {
+                errorScreen.style.display = 'block';
+                debugInfo.innerHTML = '<br>Текущий URL: ' + window.location.href + '<br>Протокол: ' + window.location.protocol;
+            } else {
+                mediaType = getMediaType(fileName);
+                loadingScreen.style.display = 'block';
+                loadingFileName.textContent = fileName;
+
+                if (mediaType === 'video') {
+                    videoWrapper.style.display = 'flex';
+                    audioWrapper.style.display = 'none';
+                    imageWrapper.style.display = 'none';
+                    currentMedia = video;
+                    video.src = fileName;
+
+                    var videoLoaded = false;
+                    var videoTimeout = setTimeout(function() {
+                        if (!videoLoaded) {
+                            showError('Таймаут загрузки: ' + fileName);
+                        }
+                    }, 15000);
+
+                    video.addEventListener('loadedmetadata', function() {
+                        videoLoaded = true;
+                        clearTimeout(videoTimeout);
+                        loadingScreen.style.display = 'none';
+                        playerContainer.style.display = 'flex';
+                        setTimeout(function() {
+                            playerContainer.classList.add('visible');
+                            bgCanvas.classList.add('visible');
+                            updateTimeDisplay();
+                            updateBgCanvas();
+                            startBgAnimation();
+                            showControls();
+                        }, 100);
+                    });
+
+                    video.addEventListener('error', function(e) {
+                        clearTimeout(videoTimeout);
+                        var errCode = video.error ? video.error.code : '?';
+                        showError('Не удалось загрузить видео (' + fileName + '). Код ошибки: ' + errCode);
+                    });
+                } else if (mediaType === 'audio') {
+                    videoWrapper.style.display = 'none';
+                    audioWrapper.style.display = 'flex';
+                    imageWrapper.style.display = 'none';
+                    currentMedia = audio;
+                    document.getElementById('fullscreen-btn').style.display = 'none';
+                    document.getElementById('audio-title').textContent = fileName.split('/').pop().replace(/\.[^.]+$/, '');
+                    audio.src = fileName;
+
+                    var audioLoaded = false;
+                    var audioTimeout = setTimeout(function() {
+                        if (!audioLoaded) showError('Таймаут загрузки аудио: ' + fileName);
+                    }, 15000);
+
+                    audio.addEventListener('loadedmetadata', function() {
+                        audioLoaded = true;
+                        clearTimeout(audioTimeout);
+                        loadingScreen.style.display = 'none';
+                        playerContainer.style.display = 'flex';
+                        setTimeout(function() {
+                            playerContainer.classList.add('visible');
+                            bgCanvas.classList.add('visible');
+                            updateTimeDisplay();
+                            initVisualizer();
+                            showControls();
+                        }, 100);
+                    });
+
+                    audio.addEventListener('error', function() {
+                        clearTimeout(audioTimeout);
+                        showError('Не удалось загрузить аудио: ' + fileName);
+                    });
+                } else if (mediaType === 'image') {
+                    videoWrapper.style.display = 'none';
+                    audioWrapper.style.display = 'none';
+                    imageWrapper.style.display = 'flex';
+                    currentMedia = null;
+                    document.getElementById('controls').style.display = 'none';
+                    image.src = fileName;
+
+                    var imgLoaded = false;
+                    var imgTimeout = setTimeout(function() {
+                        if (!imgLoaded) showError('Таймаут загрузки изображения: ' + fileName);
+                    }, 15000);
+
+                    image.onload = function() {
+                        imgLoaded = true;
+                        clearTimeout(imgTimeout);
+                        loadingScreen.style.display = 'none';
+                        playerContainer.style.display = 'flex';
+                        setTimeout(function() {
+                            playerContainer.classList.add('visible');
+                            drawImageBg();
+                        }, 100);
+                    };
+                    image.onerror = function() {
+                        clearTimeout(imgTimeout);
+                        showError('Не удалось загрузить изображение: ' + fileName);
+                    };
+                } else {
+                    showError('Неподдерживаемый формат: ' + fileName);
+                }
+            }
+
+            function initVisualizer() {
+                var c = document.getElementById('audio-visualizer');
+                for (var i = 0; i < 48; i++) {
+                    var bar = document.createElement('div');
+                    bar.className = 'viz-bar';
+                    c.appendChild(bar);
+                }
+            }
+
+            var vizAnimId = null;
+            function animateVisualizer() {
+                if (!audio || audio.paused) return;
+                var bars = document.querySelectorAll('.viz-bar');
+                bars.forEach(function(bar) {
+                    bar.style.height = (Math.random() * 90 + 10) + '%';
+                });
+                vizAnimId = requestAnimationFrame(animateVisualizer);
+            }
+
+            var bigPlayOverlay = document.getElementById('big-play-overlay');
+            var progressContainer = document.getElementById('progress-container');
+            var progressBar = document.getElementById('progress-bar');
+            var bufferBar = document.getElementById('buffer-bar');
+            var timeDisplay = document.getElementById('time-display');
+            var muteBtn = document.getElementById('mute-btn');
+            var volIcon = document.getElementById('vol-icon');
+            var muteIcon = document.getElementById('mute-icon');
+            var fullscreenBtn = document.getElementById('fullscreen-btn');
+            var fsEnterIcon = document.getElementById('fs-enter-icon');
+            var fsExitIcon = document.getElementById('fs-exit-icon');
+            var controls = document.getElementById('controls');
+            var seekIndicator = document.getElementById('seek-indicator');
+            var seekIcon = document.getElementById('seek-icon');
+
+            var controlsHideTimeout = null;
+
+            function showControls() {
+                controls.classList.remove('auto-hide');
+                if (controlsHideTimeout) clearTimeout(controlsHideTimeout);
+                if (currentMedia && !currentMedia.paused && mediaType !== 'image') {
+                    controlsHideTimeout = setTimeout(hideControls, 2000);
+                }
+            }
+
+            function hideControls() {
+                if (!currentMedia || currentMedia.paused) return;
+                if (mediaType === 'image') return;
+                controls.classList.add('auto-hide');
+            }
+
+            function handleScreenInteraction(e) {
+                if (controls.contains(e.target)) return;
+                if (mediaType === 'image') return;
+
+                if (controls.classList.contains('auto-hide')) {
+                    showControls();
+                    if (currentMedia && !currentMedia.paused) {
+                        currentMedia.pause();
+                    }
+                }
+            }
+
+            if (videoWrapper) {
+                videoWrapper.addEventListener('click', handleScreenInteraction);
+            }
+            if (audioWrapper) {
+                audioWrapper.addEventListener('click', handleScreenInteraction);
+            }
+
+            function togglePlay() {
+                if (!currentMedia) return;
+                if (currentMedia.paused) {
+                    currentMedia.play().catch(function(){});
+                    if (mediaType === 'audio') animateVisualizer();
+                    showControls();
+                } else {
+                    currentMedia.pause();
+                    showControls();
+                }
+            }
+
+            if (bigPlayOverlay) {
+                bigPlayOverlay.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    if (currentMedia && currentMedia.paused) {
+                        currentMedia.play().catch(function(){});
+                        if (mediaType === 'audio') animateVisualizer();
+                        showControls();
+                    }
+                });
+            }
+
+            // Двойной клик для перемотки
+            var clickTimer = null;
+            var clickCount = 0;
+
+            function handleDoubleClick(e) {
+                if (!currentMedia || mediaType === 'image') return;
+                if (controls.contains(e.target)) return;
+
+                clickCount++;
+                if (clickCount === 1) {
+                    clickTimer = setTimeout(function() {
+                        clickCount = 0;
+                    }, 300);
+                } else if (clickCount === 2) {
+                    clearTimeout(clickTimer);
+                    clickCount = 0;
+
+                    var rect = videoWrapper.getBoundingClientRect();
+                    var clickX = e.clientX - rect.left;
+                    var isRightSide = clickX > rect.width / 2;
+
+                    if (isRightSide) {
+                        // Перемотка вперед
+                        currentMedia.currentTime = Math.min(currentMedia.duration || 0, currentMedia.currentTime + 10);
+                        showSeekIndicator('forward');
+                    } else {
+                        // Перемотка назад
+                        currentMedia.currentTime = Math.max(0, currentMedia.currentTime - 10);
+                        showSeekIndicator('backward');
+                    }
+                }
+            }
+
+            function showSeekIndicator(direction) {
+                if (direction === 'forward') {
+                    seekIcon.innerHTML = '<path d="M4,18l8.5-6L4,6V18z M13,6v12l8.5-6L13,6z"/>';
+                } else {
+                    seekIcon.innerHTML = '<path d="M11,18V6l-8.5,6L11,18z M11.5,12l8.5,6V6L11.5,12z"/>';
+                }
+
+                seekIndicator.classList.add('show');
+                setTimeout(function() {
+                    seekIndicator.classList.remove('show');
+                }, 800);
+            }
+
+            if (videoWrapper) {
+                videoWrapper.addEventListener('click', handleDoubleClick);
+            }
+
+            if (video) {
+                video.addEventListener('play', function() {
+                    bigPlayOverlay.classList.add('hidden');
+                    showControls();
+                });
+                video.addEventListener('pause', function() {
+                    bigPlayOverlay.classList.remove('hidden');
+                    controls.classList.remove('auto-hide');
+                    if (controlsHideTimeout) clearTimeout(controlsHideTimeout);
+                });
+                video.addEventListener('ended', function() {
+                    bigPlayOverlay.classList.remove('hidden');
+                    controls.classList.remove('auto-hide');
+                    if (controlsHideTimeout) clearTimeout(controlsHideTimeout);
+                });
+                video.addEventListener('timeupdate', updateProgress);
+                video.addEventListener('progress', updateBuffer);
+            }
+
+            if (audio) {
+                audio.addEventListener('play', function() {
+                    document.getElementById('audio-status').textContent = 'Воспроизведение';
+                    animateVisualizer();
+                    showControls();
+                });
+                audio.addEventListener('pause', function() {
+                    document.getElementById('audio-status').textContent = 'Пауза';
+                    if (vizAnimId) cancelAnimationFrame(vizAnimId);
+                    controls.classList.remove('auto-hide');
+                    if (controlsHideTimeout) clearTimeout(controlsHideTimeout);
+                });
+                audio.addEventListener('ended', function() {
+                    document.getElementById('audio-status').textContent = 'Завершено';
+                    document.querySelectorAll('.viz-bar').forEach(function(b) { b.style.height = '4px'; });
+                    if (vizAnimId) cancelAnimationFrame(vizAnimId);
+                    controls.classList.remove('auto-hide');
+                    if (controlsHideTimeout) clearTimeout(controlsHideTimeout);
+                });
+                audio.addEventListener('timeupdate', updateProgress);
+                audio.addEventListener('progress', updateBuffer);
+            }
+
+            function updateProgress() {
+                if (currentMedia && currentMedia.duration) {
+                    progressBar.style.width = (currentMedia.currentTime / currentMedia.duration * 100) + '%';
+                    updateTimeDisplay();
+                }
+            }
+
+            function updateBuffer() {
+                if (currentMedia && currentMedia.buffered.length > 0 && currentMedia.duration) {
+                    bufferBar.style.width = (currentMedia.buffered.end(currentMedia.buffered.length - 1) / currentMedia.duration * 100) + '%';
+                }
+            }
+
+            var isDragging = false;
+            progressContainer.addEventListener('mousedown', function(e) { isDragging = true; seek(e); e.stopPropagation(); });
+            document.addEventListener('mousemove', function(e) { if (isDragging) seek(e); });
+            document.addEventListener('mouseup', function() { isDragging = false; });
+
+            progressContainer.addEventListener('touchstart', function(e) { seek(e.touches[0]); e.stopPropagation(); });
+            progressContainer.addEventListener('touchmove', function(e) { seek(e.touches[0]); e.preventDefault(); });
+
+            function seek(e) {
+                if (!currentMedia) return;
+                var rect = progressContainer.getBoundingClientRect();
+                var p = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                if (currentMedia.duration) currentMedia.currentTime = p * currentMedia.duration;
+            }
+
+            function formatTime(s) {
+                if (isNaN(s)) return '00:00';
+                var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
+                if (h > 0) return h + ':' + (m < 10 ? '0' : '') + m + ':' + (sec < 10 ? '0' : '') + sec;
+                return (m < 10 ? '0' : '') + m + ':' + (sec < 10 ? '0' : '') + sec;
+            }
+
+            function updateTimeDisplay() {
+                if (currentMedia) timeDisplay.textContent = formatTime(currentMedia.currentTime) + ' / ' + formatTime(currentMedia.duration);
+            }
+
+            muteBtn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                if (currentMedia) { currentMedia.muted = !currentMedia.muted; updateVolumeIcon(); }
+            });
+
+            function updateVolumeIcon() {
+                if (currentMedia && (currentMedia.muted || currentMedia.volume === 0)) { volIcon.style.display = 'none'; muteIcon.style.display = 'block'; }
+                else { volIcon.style.display = 'block'; muteIcon.style.display = 'none'; }
+            }
+
+            fullscreenBtn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                if (!document.fullscreenElement) playerContainer.requestFullscreen().catch(function(){});
+                else document.exitFullscreen();
+            });
+
+            document.addEventListener('fullscreenchange', function() {
+                if (document.fullscreenElement) { fsEnterIcon.style.display = 'none'; fsExitIcon.style.display = 'block'; }
+                else { fsEnterIcon.style.display = 'block'; fsExitIcon.style.display = 'none'; }
+            });
+
+            document.addEventListener('keydown', function(e) {
+                if (!fileName || !currentMedia) return;
+                if (e.ctrlKey || e.altKey || e.metaKey) return;
+                switch(e.key) {
+                    case ' ': case 'k': e.preventDefault(); togglePlay(); break;
+                    case 'ArrowLeft': 
+                        e.preventDefault(); 
+                        currentMedia.currentTime = Math.max(0, currentMedia.currentTime - 5);
+                        showSeekIndicator('backward');
+                        break;
+                    case 'ArrowRight': 
+                        e.preventDefault(); 
+                        currentMedia.currentTime = Math.min(currentMedia.duration, currentMedia.currentTime + 5);
+                        showSeekIndicator('forward');
+                        break;
+                    case 'ArrowUp': e.preventDefault(); currentMedia.volume = Math.min(1, currentMedia.volume + 0.1); updateVolumeIcon(); break;
+                    case 'ArrowDown': e.preventDefault(); currentMedia.volume = Math.max(0, currentMedia.volume - 0.1); updateVolumeIcon(); break;
+                    case 'f': e.preventDefault(); if (mediaType !== 'audio') fullscreenBtn.click(); break;
+                    case 'm': e.preventDefault(); muteBtn.click(); break;
+                    case 'j': 
+                        e.preventDefault(); 
+                        currentMedia.currentTime = Math.max(0, currentMedia.currentTime - 10);
+                        showSeekIndicator('backward');
+                        break;
+                    case 'l': 
+                        e.preventDefault(); 
+                        currentMedia.currentTime = Math.min(currentMedia.duration, currentMedia.currentTime + 10);
+                        showSeekIndicator('forward');
+                        break;
+                }
+                showControls();
+            });
+
+            if (video) {
+                video.addEventListener('enterpictureinpicture', function() {
+                    if (document.pictureInPictureElement) document.exitPictureInPicture();
+                });
+            }
+
+            if (videoWrapper) {
+                videoWrapper.addEventListener('dblclick', function(e) { 
+                    e.preventDefault();
+                    if (mediaType === 'video') fullscreenBtn.click(); 
+                });
+            }
+
+            showControls();
+        })();
+    </script>
+</body>
+</html>
