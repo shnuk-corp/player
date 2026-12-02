@@ -210,6 +210,7 @@
             left: 0;
             width: 100vw;
             height: 100vh;
+            height: 100dvh;
             display: none;
             flex-direction: column;
             z-index: 10;
@@ -313,7 +314,7 @@
             display: flex;
             flex-direction: column;
             gap: 12px;
-            position: absolute;
+            position: fixed;
             bottom: 0;
             left: 0;
             right: 0;
@@ -321,6 +322,7 @@
             transform: translateY(100%);
             transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease;
             border-top: 1px solid rgba(255,255,255,0.06);
+            flex-shrink: 0;
         }
 
         #player-container.visible #controls {
@@ -482,7 +484,6 @@
             transition: fill 0.3s ease;
         }
 
-        /* Оверлей для стрелок перемотки */
         #seek-indicator {
             position: absolute;
             top: 50%;
@@ -989,7 +990,6 @@
                 });
             }
 
-            // Двойной клик для перемотки
             var clickTimer = null;
             var clickCount = 0;
 
@@ -1011,11 +1011,9 @@
                     var isRightSide = clickX > rect.width / 2;
 
                     if (isRightSide) {
-                        // Перемотка вперед
                         currentMedia.currentTime = Math.min(currentMedia.duration || 0, currentMedia.currentTime + 10);
                         showSeekIndicator('forward');
                     } else {
-                        // Перемотка назад
                         currentMedia.currentTime = Math.max(0, currentMedia.currentTime - 10);
                         showSeekIndicator('backward');
                     }
